@@ -1,0 +1,24 @@
+name: Inspect Ice and Fire Dragons Port
+
+on:
+  push:
+    branches: [inspect-myrmex]
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download and look inside
+        run: |
+          mkdir port && cd port
+          curl -fsSL -o port.jar https://cursemaven.com/curse/maven/ice-and-fire-dragons-port-1541549/8079898/ice-and-fire-dragons-port-1541549-8079898.jar
+          ls -la port.jar
+          unzip -q port.jar -d x
+          echo "== mod metadata"; cat x/META-INF/neoforge.mods.toml | grep -E 'modId|version|displayName' | head -20
+          echo "== packages"; find x -name '*.class' | sed 's#/[^/]*$##' | sort | uniq -c | sort -rn | head -15
+          echo "== myrmex classes"; find x -iname '*myrmex*' -name '*.class' | sed 's#^x/##' | sort | head -80
+          echo "== myrmex class count"; find x -iname '*myrmex*' -name '*.class' | wc -l
+          echo "== myrmex assets/data"; find x -ipath '*myrmex*' ! -name '*.class' | sed 's#^x/##' | sort | head -60
+          echo "== myrmex lang keys (en_us)"; f=$(find x -path '*lang/en_us.json' | head -1); grep -io '"[^"]*myrmex[^"]*"' "$f" | sort -u | head -60
+          echo "== entity ids registered (strings)"; for c in $(find x -iname '*Entities*.class' -o -iname '*EntityRegistry*.class' | head -5); do echo "-- $c"; strings "$c" | grep -iE '^[a-z_]+$' | grep -i myrmex | sort -u; done
+          echo "== worldgen"; find x -path '*worldgen*' -o -path '*structure*' | grep -i myrmex | sed 's#^x/##' | head -30
