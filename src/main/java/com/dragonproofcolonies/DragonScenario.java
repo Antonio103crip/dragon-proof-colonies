@@ -4,6 +4,19 @@ import java.util.List;
 import java.util.UUID;
 
 import com.dragonproofcolonies.lodge.LodgeContent;
+import com.dragonproofcolonies.trophy.TrophyBlock;
+import com.dragonproofcolonies.trophy.TrophyBlockEntity;
+import com.dragonproofcolonies.trophy.TrophyContent;
+import com.dragonproofcolonies.trophy.Trophies;
+import com.iafenvoy.iceandfire.entity.DragonEggEntity;
+import com.iafenvoy.iceandfire.entity.DragonSkullEntity;
+import com.iafenvoy.iceandfire.item.DragonEggItem;
+import com.iafenvoy.iceandfire.item.DragonSkullItem;
+import com.iafenvoy.iceandfire.item.component.DragonSkullComponent;
+import com.iafenvoy.iceandfire.registry.IafDataComponents;
+import com.iafenvoy.iceandfire.registry.IafItems;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
 import com.iafenvoy.iceandfire.entity.DragonBaseEntity;
 import com.iafenvoy.iceandfire.entity.util.HomePosition;
 import com.iafenvoy.iceandfire.registry.IafEntities;
@@ -43,6 +56,10 @@ final class DragonScenario {
     private static DragonBaseEntity nesting;
     private static DragonBaseEntity tamed;
     private static Pig bait;
+    private static FakePlayer founderPlayer;
+    private static BlockPos mountPos;
+    private static BlockPos pedestalPos;
+    private static int eggAgeAtStart;
 
     private DragonScenario() {
     }
@@ -65,7 +82,7 @@ final class DragonScenario {
         BlockPos center = new BlockPos(0, level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, 0, 0), 0);
         level.setChunkForced(0, 0, true);
 
-        FakePlayer founder = FakePlayerFactory.get(level, new GameProfile(UUID.nameUUIDFromBytes("dpc-founder".getBytes()), "dpc_founder"));
+        FakePlayer founder = founderPlayer = FakePlayerFactory.get(level, new GameProfile(UUID.nameUUIDFromBytes("dpc-founder".getBytes()), "dpc_founder"));
         colony = IColonyManager.getInstance().createColony(level, center, founder, "Selftest", "Dragon Hunters");
         if (colony == null) {
             throw new IllegalStateException("MineColonies refused to create the colony");
@@ -99,6 +116,72 @@ final class DragonScenario {
 
         tamed = spawnDragon(level, center.offset(0, 12, 6));
         tamed.tame(founder);
+
+        setUpTrophies(level, center.offset(-8, 0, -8), founder);
+    }
+
+    /** Hang a real skull on a mount and put a real egg on a pedestal, as a player would. */
+    private static void setUpTrophies(ServerLevel level, BlockPos base, FakePlayer player) {
+        BlockPos wall = base.above(2);
+        level.setBlockAndUpdate(wall.south(), net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+        mountPos = wall;
+        level.setBlockAndUpdate(mountPos, TrophyContent.TROPHY_MOUNT.get().defaultBlockState()
+                .setValue(TrophyBlock.FACING, net.minecraft.core.Direction.NORTH));
+        pedestalPos = base.east(4);
+        level.setBlockAndUpdate(pedestalPos, TrophyContent.TROPHY_PEDESTAL.get().defaultBlockState());
+
+        ItemStack skull = new ItemStack(IafItems.DRAGON_SKULL_ICE.get());
+        skull.set(IafDataComponents.DRAGON_SKULL.get(), new DragonSkullComponent(3, 60));
+        player.setItemInHand(InteractionHand.MAIN_HAND, skull);
+        ((TrophyBlockEntity) level.getBlockEntity(mountPos)).putUp(player, InteractionHand.MAIN_HAND);
+        if (!player.getMainHandItem().isEmpty()) failures.add("putting up the skull did not take it from the player");
+
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(DragonEggItem.EGGS.values().iterator().next()));
+        ((TrophyBlockEntity) level.getBlockEntity(pedestalPos)).putUp(player, InteractionHand.MAIN_HAND);
+        if (!player.getMainHandItem().isEmpty()) failures.add("putting up the egg did not take it from the player");
+
+        DragonEggEntity egg = displayed(level, pedestalPos, DragonEggEntity.class);
+        if (egg == null) {
+            failures.add("no egg on display after putting it up");
+        } else {
+            eggAgeAtStart = egg.getDragonAge();
+            egg.hurt(level.damageSources().generic(), 5);
+        }
+        DragonSkullEntity shown = displayed(level, mountPos, DragonSkullEntity.class);
+        if (shown == null) {
+            failures.add("no skull on display after hanging it");
+        } else {
+            shown.hurt(level.damageSources().playerAttack(player), 5);
+        }
+    }
+
+    private static <T extends net.minecraft.world.entity.Entity> T displayed(ServerLevel level, BlockPos block, Class<T> type) {
+        return level.getEntitiesOfClass(type, new net.minecraft.world.phys.AABB(block).inflate(2), Trophies::isDisplay)
+                .stream().findFirst().orElse(null);
+    }
+
+    private static void checkTrophies(ServerLevel level) {
+        DragonEggEntity egg = displayed(level, pedestalPos, DragonEggEntity.class);
+        DragonSkullEntity skull = displayed(level, mountPos, DragonSkullEntity.class);
+        if (egg == null || !egg.isAlive()) failures.add("displayed egg did not survive a hit");
+        else if (egg.getDragonAge() != eggAgeAtStart) failures.add("displayed egg kept ageing (could hatch)");
+        if (skull == null || !skull.isAlive()) failures.add("displayed skull did not survive a hit");
+        long loose = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                new net.minecraft.world.phys.AABB(mountPos).inflate(8)).size();
+        if (loose > 0) failures.add("hitting a trophy dropped " + loose + " item(s): a copy was made");
+
+        ((TrophyBlockEntity) level.getBlockEntity(mountPos)).takeDown(founderPlayer);
+        ((TrophyBlockEntity) level.getBlockEntity(pedestalPos)).takeDown(founderPlayer);
+        int skulls = 0, eggs = 0;
+        for (ItemStack st : founderPlayer.getInventory().items) {
+            if (st.getItem() instanceof DragonSkullItem) skulls += st.getCount();
+            if (st.getItem() instanceof DragonEggItem) eggs += st.getCount();
+        }
+        if (skulls != 1 || eggs != 1) failures.add("taking trophies down returned " + skulls + " skull(s), " + eggs + " egg(s), expected 1 and 1");
+        if (displayed(level, mountPos, DragonSkullEntity.class) != null || displayed(level, pedestalPos, DragonEggEntity.class) != null)
+            failures.add("display entities stayed after taking trophies down");
+        DragonProofColonies.LOGGER.info("DPC-SELFTEST: trophies: egg age {} -> {}, returned {} skull(s) and {} egg(s)",
+                eggAgeAtStart, egg == null ? -1 : egg.getDragonAge(), skulls, eggs);
     }
 
     private static DragonBaseEntity spawnDragon(ServerLevel level, BlockPos pos) {
@@ -153,6 +236,8 @@ final class DragonScenario {
         if (nesting.isAlive() && scared(nesting, now)) failures.add("dragon next to its own nest was scared");
         if (tamed.isAlive() && scared(tamed, now)) failures.add("tamed dragon was scared");
         DragonProofColonies.LOGGER.info("DPC-SELFTEST: nesting scared={}, tamed scared={}", scared(nesting, now), scared(tamed, now));
+
+        checkTrophies(level);
 
         // The command's lookup must see the lodge.
         DragonRepeller.Guard guard = DragonRepeller.guardOfClosestColony(level, colony.getCenter());

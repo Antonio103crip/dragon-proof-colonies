@@ -4,7 +4,9 @@
   "package": "com.dragonproofcolonies.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "IafDragonDestructionManagerMixin"
+    "IafDragonDestructionManagerMixin",
+    "DragonSkullEntityMixin",
+    "DragonEggEntityMixin"
   ],
   "injectors": {
     "defaultRequire": 1

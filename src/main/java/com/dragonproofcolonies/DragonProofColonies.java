@@ -6,6 +6,7 @@ import java.lang.invoke.MethodType;
 import java.util.function.Consumer;
 
 import com.dragonproofcolonies.lodge.LodgeContent;
+import com.dragonproofcolonies.trophy.TrophyContent;
 import com.mojang.logging.LogUtils;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -46,6 +47,7 @@ public final class DragonProofColonies {
         container.registerConfig(ModConfig.Type.COMMON, Config.SPEC);
 
         LodgeContent.register(modBus);
+        TrophyContent.register(modBus);
         DragonRepeller.register();
 
         registerGriefListener();

@@ -110,6 +110,19 @@ def build_blueprint(level):
         }),
     })
 
+    tile_entities = [hut_te]
+    for (bx, by, bz), state in blocks.items():
+        if "wall_banner" in state:
+            tile_entities.append(Compound({
+                "id": String("minecraft:banner"),
+                "x": Short(bx - mx), "y": Short(by - my), "z": Short(bz - mz),
+                "patterns": List[Compound]([
+                    Compound({"pattern": String("minecraft:skull"), "color": String("red")}),
+                    Compound({"pattern": String("minecraft:triangles_bottom"), "color": String("gray")}),
+                    Compound({"pattern": String("minecraft:border"), "color": String("brown")}),
+                ]),
+            }))
+
     required = ["minecolonies", "dragonproofcolonies"]
     if any(s.startswith("iceandfire:") for s in palette):
         required.append("iceandfire")
@@ -119,7 +132,7 @@ def build_blueprint(level):
         "size_x": Short(sx), "size_y": Short(sy), "size_z": Short(sz),
         "palette": List[Compound]([parse_state(s) for s in palette]),
         "blocks": IntArray(pack_blocks(flat)),
-        "tile_entities": List[Compound]([hut_te]),
+        "tile_entities": List[Compound](tile_entities),
         "entities": List[Compound]([]),
         "required_mods": List[String]([String(m) for m in required]),
         "name": String(f"{SCHEMATIC}{level}.blueprint"),

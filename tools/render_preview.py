@@ -18,8 +18,15 @@ COLORS = {
     "ladder": (150, 115, 70), "shroomlight": (255, 170, 80), "ochre_froglight": (250, 230, 150),
     "blockhutdragonhunterlodge": (200, 40, 40),
     "deepslate_tile_stairs": (58, 58, 64), "deepslate_tile_slab": (58, 58, 64),
+    "stone": (125, 125, 125), "andesite": (135, 135, 132), "cracked_stone_bricks": (110, 110, 110),
+    "stripped_spruce_log": (115, 90, 55), "spruce_log": (70, 50, 30), "chipped_anvil": (60, 60, 62),
+    "brewing_stand": (110, 100, 80), "candle": (230, 220, 180), "lightning_rod": (190, 120, 90),
+    "crimson_trapdoor": (110, 40, 50), "white_wall_banner": (215, 200, 170), "stone_brick_stairs": (120, 120, 120),
+    "spruce_slab": (114, 84, 49), "spruce_stairs": (100, 74, 44), "spruce_fence": (100, 74, 44),
+    "birch_fence": (220, 210, 170),
+    "trophy_mount": (240, 60, 200), "trophy_pedestal": (240, 60, 200), "glass": (190, 225, 240),
 }
-SMALL = ("fence", "lantern", "skull", "campfire", "_wall", "chain", "pane", "bell", "ladder", "door", "trapdoor", "grindstone", "bars")
+SMALL = ("banner", "anvil", "brewing", "candle", "rod", "fence", "lantern", "skull", "campfire", "_wall", "chain", "pane", "bell", "ladder", "door", "trapdoor", "grindstone", "bars")
 HALF = ("slab", "stairs")
 
 
@@ -82,6 +89,35 @@ def render(blocks, view, scale=26):
     return img
 
 
+def elevation(blocks, cell=34):
+    """Straight-on front view (looking south at the north face), nearest block wins."""
+    front = {}
+    for (x, y, z), st_ in blocks.items():
+        if st_.endswith(":air"):
+            continue
+        key = (x, y)
+        if key not in front or z < front[key][0]:
+            front[key] = (z, st_)
+    xs = [k[0] for k in front]; ys = [k[1] for k in front]
+    zs = [v[0] for v in front.values()]
+    zmin, zmax = min(zs), max(zs)
+    W = (max(xs) - min(xs) + 3) * cell
+    H = (max(ys) - min(ys) + 3) * cell
+    img = Image.new("RGB", (W, H), (205, 225, 240))
+    d = ImageDraw.Draw(img)
+    for (x, y), (z, st_) in front.items():
+        n = name_of(st_)
+        col = COLORS.get(n, (200, 0, 200))
+        f = 1.05 - 0.45 * (z - zmin) / max(1, zmax - zmin)
+        # mirror x so west is on the right, as seen from the north
+        px = (max(xs) - x + 1) * cell
+        py = (max(ys) - y + 1) * cell
+        inset = int(cell * 0.3) if any(k in n for k in SMALL) and "door" not in n else 0
+        top_cut = cell // 2 if "slab" in n else 0
+        d.rectangle([px + inset, py + inset + top_cut, px + cell - 1 - inset, py + cell - 1], fill=shade(col, f), outline=shade(col, f * 0.7))
+    return img
+
+
 def sheet(out_prefix):
     try:
         font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 30)
@@ -89,15 +125,17 @@ def sheet(out_prefix):
         font = ImageFont.load_default()
     for lvl in range(1, 6):
         blocks, anchor = lodge(lvl)
+        e = elevation(blocks)
         a = render({(-x, y, -z): s for (x, y, z), s in blocks.items()}, 0)
         b = render(blocks, 0)
-        w = a.width + b.width + 40
-        h = max(a.height, b.height) + 60
+        w = e.width + a.width + b.width + 80
+        h = max(a.height, b.height, e.height) + 60
         S = Image.new("RGB", (w, h), (205, 225, 240))
-        S.paste(a, (0, 60)); S.paste(b, (a.width + 40, 60))
+        S.paste(e, (0, 60 + (h - 60 - e.height) // 2)); S.paste(a, (e.width + 40, 60)); S.paste(b, (e.width + a.width + 80, 60))
         D = ImageDraw.Draw(S)
-        D.text((20, 15), f"Уровень {lvl}: вход", fill=(20, 20, 20), font=font)
-        D.text((a.width + 60, 15), f"Уровень {lvl}: сзади", fill=(20, 20, 20), font=font)
+        D.text((20, 15), f"Уровень {lvl}: фасад", fill=(20, 20, 20), font=font)
+        D.text((e.width + 60, 15), "сбоку спереди", fill=(20, 20, 20), font=font)
+        D.text((e.width + a.width + 100, 15), "сзади", fill=(20, 20, 20), font=font)
         S.save(f"{out_prefix}{lvl}.png")
 
 

@@ -2,5 +2,9 @@
   "block.dragonproofcolonies.blockhutdragonhunterlodge": "Хижина охотника на драконов",
   "block.minecolonies.blockhutdragonhunterlodge": "Хижина охотника на драконов",
   "com.dragonproofcolonies.building.dragonhunterlodge": "Хижина охотника на драконов",
-  "com.dragonproofcolonies.building.dragonhunterlodge.desc": "Пока хижина стоит, дикие драконы, подлетевшие к колонии, теряют цель и улетают. Чем выше уровень, тем раньше они разворачиваются. Дракон у своего гнезда не боится."
+  "com.dragonproofcolonies.building.dragonhunterlodge.desc": "Пока хижина стоит, дикие драконы, подлетевшие к колонии, теряют цель и улетают. Чем выше уровень, тем раньше они разворачиваются. Дракон у своего гнезда не боится.",
+  "block.dragonproofcolonies.trophy_mount": "Крепление для драконьей головы",
+  "block.dragonproofcolonies.trophy_pedestal": "Постамент для драконьего яйца",
+  "message.dragonproofcolonies.mount_needs_skull": "Сюда вешают голову дракона из Ice and Fire",
+  "message.dragonproofcolonies.pedestal_needs_egg": "Сюда кладут драконье яйцо из Ice and Fire"
 }

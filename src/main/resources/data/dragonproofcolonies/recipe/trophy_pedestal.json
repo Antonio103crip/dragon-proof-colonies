@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "G": {
+      "item": "minecraft:gold_ingot"
+    },
+    "D": {
+      "item": "minecraft:polished_deepslate"
+    }
+  },
+  "pattern": [
+    "G",
+    "D",
+    "D"
+  ],
+  "result": {
+    "count": 1,
+    "id": "dragonproofcolonies:trophy_pedestal"
+  }
+}
