@@ -54,28 +54,24 @@ jobs:
           FEATS=$(find x/data -ipath '*configured_feature*' -iname '*myrmex*' | sed -E 's#.*/data/([^/]+)/worldgen/configured_feature/(.*)\.json#\1:\2#')
           echo "entities: $ENTS"; echo "features: $FEATS"
           mkfifo cmd
-          (
-            # wait for the server to finish starting
-            for i in $(seq 1 240); do grep -q 'Done (' logs/latest.log 2>/dev/null && break; sleep 1; done
-            echo "forceload add -64 -64 64 64"
-            sleep 3
-            x=0
-            for f in $FEATS; do echo "place feature $f $x -61 40"; x=$((x+40)); sleep 3; done
-            for e in $ENTS; do echo "summon iceandfire:$e 0 -59 0"; sleep 1; done
-            echo "say MYRMEX-TEST: summoned, waiting"
-            sleep 45
-            for e in $ENTS; do echo "execute if entity @e[type=iceandfire:$e]"; sleep 1; done
-            echo "say MYRMEX-TEST: done"
-            sleep 2
-            echo "stop"
-            sleep 30
-          ) > cmd &
-          timeout 900 java -Xmx3G -jar $(ls neoforge-*.jar 2>/dev/null | head -1 || echo server.jar) --nogui < cmd > console.log 2>&1 || true
-          if [ ! -s console.log ] || grep -q "Unable to access jarfile" console.log; then
-            timeout 900 bash run.sh --nogui < cmd > console.log 2>&1 || true
-          fi
+          timeout 900 bash run.sh --nogui < cmd > console.log 2>&1 &
+          SERVER=$!
+          exec 3>cmd
+          for i in $(seq 1 300); do grep -q 'Done (' console.log 2>/dev/null && break; sleep 1; done
+          grep -q 'Done (' console.log || { echo "server did not start"; tail -60 console.log; }
+          send() { echo "$1" >&3; sleep "${2:-1}"; }
+          send "forceload add -64 -64 120 64" 5
+          x=0
+          for f in $FEATS; do send "place feature $f $x -61 0" 5; x=$((x+60)); done
+          for e in $ENTS; do send "summon iceandfire:$e 0 -59 30"; done
+          send "say MYRMEX-TEST: summoned, waiting" 60
+          for e in $ENTS; do send "execute if entity @e[type=iceandfire:$e]"; done
+          send "say MYRMEX-TEST: done" 2
+          send "stop" 1
+          exec 3>&-
+          wait $SERVER || true
           echo "===== summary"
-          grep -E "MYRMEX-TEST|Test passed|Test failed|Placed feature|Failed to place|Summoned new|Unable to summon|Exception|ERROR|FATAL|crash" logs/latest.log console.log | sed 's/^/  /' | head -150
+          grep -E "MYRMEX-TEST|Test passed|Test failed|[Pp]laced|Failed to place|Summoned new|Unable to summon|Exception|ERROR|FATAL|crash|Unknown" console.log | sed 's/^/  /' | head -150
           ls crash-reports 2>/dev/null && cat crash-reports/* | head -80 || echo "no crash reports"
 
       - uses: actions/upload-artifact@v4
