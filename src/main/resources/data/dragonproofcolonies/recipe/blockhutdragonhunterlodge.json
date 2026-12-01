@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "X": {
+      "item": "minecraft:dark_oak_planks"
+    },
+    "T": {
+      "item": "structurize:sceptergold"
+    },
+    "B": {
+      "item": "minecraft:bell"
+    },
+    "S": {
+      "item": "minecraft:bone_block"
+    }
+  },
+  "pattern": [
+    "XTX",
+    "XBX",
+    "XSX"
+  ],
+  "result": {
+    "count": 1,
+    "id": "dragonproofcolonies:blockhutdragonhunterlodge"
+  }
+}

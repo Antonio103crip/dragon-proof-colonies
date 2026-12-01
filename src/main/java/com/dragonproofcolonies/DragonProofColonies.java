@@ -5,6 +5,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.function.Consumer;
 
+import com.dragonproofcolonies.lodge.LodgeContent;
 import com.mojang.logging.LogUtils;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -43,6 +44,9 @@ public final class DragonProofColonies {
 
     public DragonProofColonies(IEventBus modBus, ModContainer container) {
         container.registerConfig(ModConfig.Type.COMMON, Config.SPEC);
+
+        LodgeContent.register(modBus);
+        DragonRepeller.register();
 
         registerGriefListener();
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, false, ExplosionEvent.Detonate.class, DragonProofColonies::onDetonate);
@@ -126,11 +130,24 @@ public final class DragonProofColonies {
                     CommandSourceStack source = ctx.getSource();
                     ServerLevel level = source.getLevel();
                     BlockPos pos = BlockPos.containing(source.getPosition());
-                    boolean safe = ColonyGuard.isProtected(level, pos);
-                    source.sendSuccess(() -> Component.literal(safe
-                            ? "Здесь территория колонии: драконы не тронут блоки."
-                            : "Здесь не колония: драконы могут разрушать блоки."), false);
-                    return safe ? 1 : 0;
+                    DragonRepeller.Guard guard = DragonRepeller.guardOfClosestColony(level, pos);
+                    Component message;
+                    if (guard == null) {
+                        message = Component.literal("Рядом нет колонии с хижиной охотника на драконов: драконы здесь не боятся.");
+                    } else {
+                        boolean inside = guard.colony().isCoordInColony(level, pos);
+                        message = Component.literal("Колония «" + guard.colony().getName() + "»: хижина охотника уровня "
+                                + guard.lodgeLevel() + ". Дикие драконы улетают, подлетев к границе ближе чем на "
+                                + guard.buffer() + " бл. Вы сейчас " + (inside ? "внутри колонии." : "за её границей."));
+                    }
+                    if (Config.LEGACY_BLOCK_PROTECTION.get()) {
+                        message = message.copy().append(Component.literal(ColonyGuard.isProtected(level, pos)
+                                ? " Старая защита блоков: здесь блоки не ломаются."
+                                : " Старая защита блоков: здесь не действует."));
+                    }
+                    final Component reply = message;
+                    source.sendSuccess(() -> reply, false);
+                    return guard == null ? 0 : guard.lodgeLevel();
                 })));
     }
 

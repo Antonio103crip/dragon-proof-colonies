@@ -37,9 +37,8 @@ neoForge {
     }
 }
 
-// Ice and Fire CE and MineColonies are reached only by class name (mixin targets
-// and reflection), so nothing extra is needed on the compile classpath.
-// For the selfTest run they are pulled from CurseForge, at the exact versions in the modpack.
+// Ice and Fire CE and MineColonies (and the libraries they need) come from CurseForge,
+// at the exact versions in the modpack. Compile against them, and load them in dev runs.
 configurations {
     localRuntime
     runtimeClasspath.extendsFrom localRuntime
@@ -54,15 +53,22 @@ repositories {
     }
 }
 
+def companionMods = [
+        'curse.maven:iceandfire-ce-1040076:9128508',
+        'curse.maven:uranus-1010827:8682870',
+        'curse.maven:jupiter-1072905:7738312',
+        'curse.maven:minecolonies-245506:9058295',
+        'curse.maven:structurize-298744:8610535',
+        'curse.maven:blockui-522992:7541336',
+        'curse.maven:domum-ornamentum-527361:8784713',
+        'curse.maven:multi-piston-303278:7097877',
+]
+
 dependencies {
-    localRuntime 'curse.maven:iceandfire-ce-1040076:9128508'
-    localRuntime 'curse.maven:uranus-1010827:8682870'
-    localRuntime 'curse.maven:jupiter-1072905:7738312'
-    localRuntime 'curse.maven:minecolonies-245506:9058295'
-    localRuntime 'curse.maven:structurize-298744:8610535'
-    localRuntime 'curse.maven:blockui-522992:7541336'
-    localRuntime 'curse.maven:domum-ornamentum-527361:8784713'
-    localRuntime 'curse.maven:multi-piston-303278:7097877'
+    companionMods.each {
+        compileOnly it
+        localRuntime it
+    }
 }
 
 var generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {

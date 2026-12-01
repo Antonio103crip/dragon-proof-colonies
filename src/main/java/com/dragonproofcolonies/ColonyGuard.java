@@ -29,7 +29,7 @@ public final class ColonyGuard {
      * @return true if dragons must leave the block at {@code pos} alone.
      */
     public static boolean isProtected(Level level, BlockPos pos) {
-        if (level == null || pos == null || level.isClientSide() || !Config.ENABLED.get()) {
+        if (level == null || pos == null || level.isClientSide() || !Config.LEGACY_BLOCK_PROTECTION.get()) {
             return false;
         }
         if (!init()) {

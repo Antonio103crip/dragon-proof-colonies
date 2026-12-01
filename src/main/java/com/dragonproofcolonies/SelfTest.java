@@ -4,7 +4,13 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.dragonproofcolonies.lodge.BuildingDragonHunterLodge;
+import com.dragonproofcolonies.lodge.LodgeContent;
+import com.ldtteam.structurize.blueprints.v1.Blueprint;
+import com.ldtteam.structurize.storage.StructurePacks;
+import com.minecolonies.api.tileentities.MinecoloniesTileEntities;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.neoforged.neoforge.common.NeoForge;
@@ -17,6 +23,8 @@ import net.neoforged.neoforge.event.server.ServerStartedEvent;
  */
 final class SelfTest {
     static final String PROPERTY = "dragonproofcolonies.selftest";
+    static final String PACK_NAME = "Dragon Hunters";
+    static final String LODGE_FOLDER = "military/";
     private static final String TARGET = "com.iafenvoy.iceandfire.entity.util.dragon.IafDragonDestructionManager";
 
     private SelfTest() {
@@ -58,7 +66,40 @@ final class SelfTest {
             failures.add("colony check threw: " + t);
         }
 
-        // 3. Ice and Fire grief event listener registered.
+        // 3. The lodge is registered as a MineColonies building with a working hut block.
+        try {
+            if (LodgeContent.lodgeBlock == null) {
+                failures.add("lodge hut block not registered");
+            } else {
+                if (!MinecoloniesTileEntities.BUILDING.get().isValid(LodgeContent.lodgeBlock.defaultBlockState()))
+                    failures.add("hut block entity does not accept the lodge block");
+                if (!LodgeContent.lodgeBlock.getBuildingEntry().getRegistryName().equals(LodgeContent.LODGE_ID))
+                    failures.add("lodge building entry has wrong id");
+            }
+        } catch (Throwable t) {
+            failures.add("lodge registration check threw: " + t);
+        }
+
+        // 4. Every level of the lodge blueprint loads, has the right size and the hut as its anchor.
+        try {
+            for (int lvl = 1; lvl <= BuildingDragonHunterLodge.MAX_LEVEL; lvl++) {
+                String path = LODGE_FOLDER + BuildingDragonHunterLodge.SCHEMATIC_NAME + lvl + ".blueprint";
+                Blueprint bp = StructurePacks.getBlueprint(PACK_NAME, path, server.registryAccess());
+                if (bp == null) {
+                    failures.add("blueprint missing or unreadable: " + PACK_NAME + "/" + path);
+                    continue;
+                }
+                BlockState anchor = bp.getBlockState(bp.getPrimaryBlockOffset());
+                if (anchor == null || anchor.getBlock() != LodgeContent.lodgeBlock)
+                    failures.add("blueprint level " + lvl + " anchor is " + anchor + ", not the lodge hut");
+                DragonProofColonies.LOGGER.info("DPC-SELFTEST: blueprint level {} ok, {}x{}x{}", lvl, bp.getSizeX(), bp.getSizeY(), bp.getSizeZ());
+            }
+        } catch (Throwable t) {
+            failures.add("blueprint check threw: " + t);
+            DragonProofColonies.LOGGER.error("Self-test: blueprint check failed", t);
+        }
+
+        // 5. Ice and Fire grief event listener registered.
         if (!DragonProofColonies.griefListenerRegistered()) failures.add("Ice and Fire grief listener not registered");
 
         if (failures.isEmpty()) {
