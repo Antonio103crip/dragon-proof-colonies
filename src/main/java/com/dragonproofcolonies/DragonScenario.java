@@ -117,7 +117,9 @@ final class DragonScenario {
         tamed = spawnDragon(level, center.offset(0, 12, 6));
         tamed.tame(founder);
 
-        setUpTrophies(level, center.offset(-8, 0, -8), founder);
+        // Far from the test dragons, so their fire cannot get involved.
+        level.setChunkForced(5, 5, true);
+        setUpTrophies(level, new BlockPos(88, center.getY(), 88), founder);
     }
 
     /** Hang a real skull on a mount and put a real egg on a pedestal, as a player would. */
