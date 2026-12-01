@@ -1,0 +1,60 @@
+name: Build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.14.3
+
+      - name: Show what the mixin targets in Ice and Fire CE 2.1.4
+        continue-on-error: true
+        run: |
+          mkdir -p /tmp/iaf && cd /tmp/iaf
+          curl -fsSL -o iaf.jar https://cursemaven.com/curse/maven/iceandfire-ce-1040076/9128508/iceandfire-ce-1040076-9128508.jar
+          unzip -q -o iaf.jar 'com/iafenvoy/iceandfire/entity/util/dragon/IafDragonDestructionManager*.class'
+          javap -p -c com/iafenvoy/iceandfire/entity/util/dragon/IafDragonDestructionManager.class \
+            | grep -nE '^  [a-z].*\(|invoke.*(destroyBlock|setBlockAndUpdate|setBlock)'
+
+      - name: Build
+        run: gradle build --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dragonproofcolonies
+          path: build/libs/*.jar
+          if-no-files-found: error
+
+      - name: Self-test on a real server with Ice and Fire CE + MineColonies
+        timeout-minutes: 20
+        run: |
+          mkdir -p run-selftest
+          echo "eula=true" > run-selftest/eula.txt
+          printf 'level-type=minecraft\\:flat\nspawn-protection=0\nonline-mode=false\n' > run-selftest/server.properties
+          set +e
+          gradle runSelfTest --stacktrace 2>&1 | tee selftest.log
+          set -e
+          grep -E "DPC-SELFTEST|Mixin.*(error|fail)|InvalidInjection|MixinApplyError|Hooked into" selftest.log || true
+          grep -q "DPC-SELFTEST: PASS" selftest.log
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: selftest-log
+          path: |
+            selftest.log
+            run-selftest/logs/latest.log
+          if-no-files-found: ignore
