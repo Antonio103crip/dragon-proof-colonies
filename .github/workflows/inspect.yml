@@ -4,6 +4,9 @@ on:
   push:
     branches: [inspect-myrmex]
 
+permissions:
+  contents: write
+
 jobs:
   myrmex-server-test:
     runs-on: ubuntu-latest
@@ -82,3 +85,35 @@ jobs:
             server/logs/latest.log
             server/console.log
             ids.txt
+
+  test-pack:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Build a tiny Prism test pack (Dragons Port + Architectury)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p pack/overrides/mods && cd pack
+          curl -fsSL -o overrides/mods/iceandfire-dragons-port-2.1.13-1.21.1-port.1.jar https://cursemaven.com/curse/maven/ice-and-fire-dragons-port-1541549/8079898/ice-and-fire-dragons-port-1541549-8079898.jar
+          URL=$(curl -fsSL 'https://api.modrinth.com/v2/project/architectury-api/version?loaders=%5B%22neoforge%22%5D&game_versions=%5B%221.21.1%22%5D' \
+                 | python3 -c 'import sys,json; v=json.load(sys.stdin)[0]; print([f for f in v["files"] if f["primary"]][0]["url"])')
+          curl -fsSL -o overrides/mods/$(basename "$URL") "$URL"
+          cat > manifest.json <<'JSON'
+          {
+            "minecraft": {"version": "1.21.1", "modLoaders": [{"id": "neoforge-21.1.268", "primary": true}]},
+            "manifestType": "minecraftModpack", "manifestVersion": 1,
+            "name": "Myrmex Test (Ice and Fire Dragons Port)", "version": "1", "author": "Claude",
+            "files": [], "overrides": "overrides"
+          }
+          JSON
+          cat > overrides/README-licenses.txt <<'TXT'
+          Ice and Fire: Dragons Port (unofficial port of Ice and Fire by Alexthe666 and Raptorfarian) - LGPL-3.0.
+          https://www.curseforge.com/minecraft/mc-mods/ice-and-fire-dragons-port
+          Architectury API - LGPL-3.0. https://modrinth.com/mod/architectury-api
+          Bundled unchanged, for a quick test only.
+          TXT
+          zip -qr ../Myrmex-Test.zip manifest.json overrides
+          cd .. && ls -la Myrmex-Test.zip && unzip -l Myrmex-Test.zip
+          gh release delete myrmex-test -y -R "$GITHUB_REPOSITORY" 2>/dev/null || true
+          gh release create myrmex-test Myrmex-Test.zip -R "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" \
+            --title "Тестовая сборка: мирмексы (Ice and Fire Dragons Port)" --notes "Только для проверки, как выглядят муравьи."
