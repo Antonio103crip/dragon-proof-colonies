@@ -108,6 +108,15 @@ final class SelfTest {
         // 5. Ice and Fire grief event listener registered.
         if (!DragonProofColonies.griefListenerRegistered()) failures.add("Ice and Fire grief listener not registered");
 
+        if (!failures.isEmpty()) {
+            finish(server, failures);
+            return;
+        }
+        // 6. Functional check with a real colony, a real lodge and real dragons.
+        DragonScenario.start(server, failures);
+    }
+
+    static void finish(MinecraftServer server, List<String> failures) {
         if (failures.isEmpty()) {
             DragonProofColonies.LOGGER.info("DPC-SELFTEST: PASS");
         } else {
