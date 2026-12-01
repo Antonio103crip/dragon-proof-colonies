@@ -5,20 +5,84 @@ on:
     branches: [inspect-myrmex]
 
 jobs:
-  inspect:
+  myrmex-server-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - name: Download and look inside
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install NeoForge server with Dragons Port + Architectury
         run: |
-          mkdir port && cd port
-          curl -fsSL -o port.jar https://cursemaven.com/curse/maven/ice-and-fire-dragons-port-1541549/8079898/ice-and-fire-dragons-port-1541549-8079898.jar
-          ls -la port.jar
-          unzip -q port.jar -d x
-          echo "== mod metadata"; cat x/META-INF/neoforge.mods.toml | grep -E 'modId|version|displayName' | head -20
-          echo "== packages"; find x -name '*.class' | sed 's#/[^/]*$##' | sort | uniq -c | sort -rn | head -15
-          echo "== myrmex classes"; find x -iname '*myrmex*' -name '*.class' | sed 's#^x/##' | sort | head -80
-          echo "== myrmex class count"; find x -iname '*myrmex*' -name '*.class' | wc -l
-          echo "== myrmex assets/data"; find x -ipath '*myrmex*' ! -name '*.class' | sed 's#^x/##' | sort | head -60
-          echo "== myrmex lang keys (en_us)"; f=$(find x -path '*lang/en_us.json' | head -1); grep -io '"[^"]*myrmex[^"]*"' "$f" | sort -u | head -60
-          echo "== entity ids registered (strings)"; for c in $(find x -iname '*Entities*.class' -o -iname '*EntityRegistry*.class' | head -5); do echo "-- $c"; strings "$c" | grep -iE '^[a-z_]+$' | grep -i myrmex | sort -u; done
-          echo "== worldgen"; find x -path '*worldgen*' -o -path '*structure*' | grep -i myrmex | sed 's#^x/##' | head -30
+          mkdir server && cd server
+          curl -fsSL -o installer.jar https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.268/neoforge-21.1.268-installer.jar
+          java -jar installer.jar --installServer . > install.log 2>&1 || (tail -40 install.log; exit 1)
+          mkdir -p mods
+          curl -fsSL -o mods/iceandfire-port.jar https://cursemaven.com/curse/maven/ice-and-fire-dragons-port-1541549/8079898/ice-and-fire-dragons-port-1541549-8079898.jar
+          ARCH=$(curl -fsSL 'https://api.modrinth.com/v2/project/architectury-api/version?loaders=%5B%22neoforge%22%5D&game_versions=%5B%221.21.1%22%5D' \
+                 | python3 -c 'import sys,json; v=json.load(sys.stdin)[0]; f=[f for f in v["files"] if f["primary"]][0]; print(v["version_number"], f["url"])')
+          echo "Architectury: $ARCH"
+          curl -fsSL -o mods/architectury.jar "$(echo $ARCH | cut -d' ' -f2)"
+          ls -la mods
+
+      - name: List myrmex ids
+        run: |
+          cd server && mkdir x && unzip -q mods/iceandfire-port.jar -d x
+          f=$(find x -path '*lang/en_us.json' | head -1)
+          python3 - "$f" > ../ids.txt <<'PY'
+          import json, sys, re
+          d = json.load(open(sys.argv[1], encoding="utf-8"))
+          for k, v in sorted(d.items()):
+              if "myrmex" in k.lower() and (k.startswith("entity.") or k.startswith("item.") or k.startswith("block.")):
+                  print(k, "=", v)
+          PY
+          cat ../ids.txt
+          echo "== worldgen files"; find x/data -ipath '*myrmex*' | sed 's#^x/##' | sort
+          echo "== all configured features"; ls x/data/iceandfire/worldgen/configured_feature 2>/dev/null | head -80 || true
+          echo "== entity type strings near myrmex in registry classes"
+          for c in $(grep -rl --include=*.class -i 'myrmex_queen' x | head -5); do echo "-- $c"; strings "$c" | grep -iE '^(desert|jungle)?_?myrmex[a-z_]*$|^myrmex' | sort -u; done
+
+      - name: Run server, place a hive, summon myrmex, watch for crashes
+        run: |
+          cd server
+          echo "eula=true" > eula.txt
+          printf 'level-type=minecraft\\:flat\nonline-mode=false\nspawn-protection=0\nmax-tick-time=-1\n' > server.properties
+          # entity ids from the lang file
+          ENTS=$(grep -oE '^entity\.iceandfire\.[a-z_]*myrmex[a-z_]*' ../ids.txt | sed 's/^entity\.iceandfire\.//' | sort -u)
+          FEATS=$(find x/data -ipath '*configured_feature*' -iname '*myrmex*' | sed -E 's#.*/data/([^/]+)/worldgen/configured_feature/(.*)\.json#\1:\2#')
+          echo "entities: $ENTS"; echo "features: $FEATS"
+          mkfifo cmd
+          (
+            # wait for the server to finish starting
+            for i in $(seq 1 240); do grep -q 'Done (' logs/latest.log 2>/dev/null && break; sleep 1; done
+            echo "forceload add -64 -64 64 64"
+            sleep 3
+            x=0
+            for f in $FEATS; do echo "place feature $f $x -61 40"; x=$((x+40)); sleep 3; done
+            for e in $ENTS; do echo "summon iceandfire:$e 0 -59 0"; sleep 1; done
+            echo "say MYRMEX-TEST: summoned, waiting"
+            sleep 45
+            for e in $ENTS; do echo "execute if entity @e[type=iceandfire:$e]"; sleep 1; done
+            echo "say MYRMEX-TEST: done"
+            sleep 2
+            echo "stop"
+            sleep 30
+          ) > cmd &
+          timeout 900 java -Xmx3G -jar $(ls neoforge-*.jar 2>/dev/null | head -1 || echo server.jar) --nogui < cmd > console.log 2>&1 || true
+          if [ ! -s console.log ] || grep -q "Unable to access jarfile" console.log; then
+            timeout 900 bash run.sh --nogui < cmd > console.log 2>&1 || true
+          fi
+          echo "===== summary"
+          grep -E "MYRMEX-TEST|Test passed|Test failed|Placed feature|Failed to place|Summoned new|Unable to summon|Exception|ERROR|FATAL|crash" logs/latest.log console.log | sed 's/^/  /' | head -150
+          ls crash-reports 2>/dev/null && cat crash-reports/* | head -80 || echo "no crash reports"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: myrmex-test-logs
+          path: |
+            server/logs/latest.log
+            server/console.log
+            ids.txt
