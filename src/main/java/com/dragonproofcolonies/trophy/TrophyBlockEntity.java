@@ -52,6 +52,7 @@ public class TrophyBlockEntity extends BlockEntity {
         }
         ItemStack held = player.getItemInHand(hand);
         ItemStack stored = held.copyWithCount(1);
+        int countBefore = held.getCount();
         Direction face = displayFace();
         BlockPos spot = worldPosition.relative(face);
         Vec3 hitVec = Vec3.atCenterOf(worldPosition).add(Vec3.atLowerCornerOf(face.getNormal()).scale(0.5));
@@ -66,7 +67,16 @@ public class TrophyBlockEntity extends BlockEntity {
         Entity shown = server.getEntities((Entity) null, area, e -> Trophies.isDisplayType(e) && !before.contains(e.getUUID()))
                 .stream().findFirst().orElse(null);
         if (shown == null) {
-            return; // the item refused to place (e.g. a skull without its size data)
+            // Nothing appeared (e.g. a skull item without its size data). If the item was
+            // still taken, give it back so nothing is lost.
+            ItemStack now = player.getItemInHand(hand);
+            boolean taken = now.isEmpty() || !ItemStack.isSameItemSameComponents(now, stored) || now.getCount() < countBefore;
+            if (taken) {
+                if (!player.getInventory().add(stored.copy())) {
+                    player.drop(stored.copy(), false);
+                }
+            }
+            return;
         }
         Trophies.markAsDisplay(shown, worldPosition);
         trophy = stored;

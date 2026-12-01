@@ -117,9 +117,11 @@ final class DragonScenario {
         tamed = spawnDragon(level, center.offset(0, 12, 6));
         tamed.tame(founder);
 
-        // Far from the test dragons, so their fire cannot get involved.
-        level.setChunkForced(5, 5, true);
-        setUpTrophies(level, new BlockPos(88, center.getY(), 88), founder);
+        // Away from the wild test dragon, in loaded spawn chunks. The other two dragons
+        // only need to be checked for "not scared", so they stay still.
+        nesting.setNoAi(true);
+        tamed.setNoAi(true);
+        setUpTrophies(level, center.offset(24, 0, 24), founder);
     }
 
     /** Hang a real skull on a mount and put a real egg on a pedestal, as a player would. */
