@@ -92,6 +92,12 @@ final class SelfTest {
                 BlockState anchor = bp.getBlockState(bp.getPrimaryBlockOffset());
                 if (anchor == null || anchor.getBlock() != LodgeContent.lodgeBlock)
                     failures.add("blueprint level " + lvl + " anchor is " + anchor + ", not the lodge hut");
+                // Unknown block names load as air; the design uses exactly one air palette entry.
+                long airs = java.util.Arrays.stream(bp.getPalette()).filter(BlockState::isAir).count();
+                if (airs != 1)
+                    failures.add("blueprint level " + lvl + " has " + (airs - 1) + " block(s) that did not resolve");
+                if (bp.getMissingMods() != null && bp.getMissingMods().length > 0)
+                    failures.add("blueprint level " + lvl + " misses mods " + String.join(",", bp.getMissingMods()));
                 DragonProofColonies.LOGGER.info("DPC-SELFTEST: blueprint level {} ok, {}x{}x{}", lvl, bp.getSizeX(), bp.getSizeY(), bp.getSizeZ());
             }
         } catch (Throwable t) {

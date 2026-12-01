@@ -1,0 +1,16 @@
+{
+  "icon": "dragonhunters.png",
+  "name": "Dragon Hunters",
+  "authors": [
+    "Antonio103crip",
+    "Claude"
+  ],
+  "desc": "Хижина охотника на драконов: пока она стоит, дикие драконы обходят колонию стороной.",
+  "mods": [
+    "structurize",
+    "minecolonies",
+    "dragonproofcolonies"
+  ],
+  "version": "1",
+  "pack-format": "1"
+}
